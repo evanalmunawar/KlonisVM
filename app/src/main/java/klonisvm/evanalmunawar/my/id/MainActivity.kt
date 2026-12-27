@@ -14,16 +14,19 @@ class MainActivity : Activity() {
     private val core get() = BlackBoxCore.get()
     private lateinit var list: ListView
     private lateinit var add: Button
+    private lateinit var status: TextView
     private var clones = listOf<Clone>()
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         add = Button(this).apply { text = "+ Gandakan aplikasi"; setOnClickListener { pickApp() } }
         list = ListView(this)
+        status = TextView(this).apply { setPadding(32, 16, 32, 16); setTextIsSelectable(true) }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
             addView(add)
+            addView(status)
             addView(list)
         })
         list.setOnItemClickListener { _, _, i, _ ->
@@ -63,13 +66,16 @@ class MainActivity : Activity() {
 
     private fun duplicate(pkg: String) {
         add.isEnabled = false
+        step("1/4 Mencari slot kosong...")
         work({
             // slot kosong pertama untuk aplikasi ini
             val user = generateSequence(0) { it + 1 }.first { !core.isInstalled(pkg, it) }
+            step("2/4 Menyiapkan slot ${user + 1}...")
             if (core.users.none { it.id == user }) core.createUser(user)
+            step("3/4 Menyalin $pkg, tunggu...")
             val r = core.installPackageAsUser(pkg, user)
             if (r.success) "Berhasil digandakan" else "Gagal: ${r.msg}"
-        }) { add.isEnabled = true; toast(it); refresh() }
+        }) { add.isEnabled = true; status.text = "4/4 $it"; refresh() }
     }
 
     private fun confirmDelete(c: Clone) {
@@ -84,10 +90,12 @@ class MainActivity : Activity() {
         thread {
             val result = runCatching(task)
             runOnUiThread {
-                result.onSuccess(done).onFailure { add.isEnabled = true; toast("Error: ${it.message}") }
+                result.onSuccess(done).onFailure { add.isEnabled = true; status.text = "Error: $it" }
             }
         }
     }
+
+    private fun step(s: String) = runOnUiThread { status.text = s }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 }
