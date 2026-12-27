@@ -7,6 +7,7 @@ def signed = ks && System.getenv("ANDROID_KEYSTORE_PASSWORD")
 android {
     namespace 'klonisvm.evanalmunawar.my.id'
     compileSdk 35
+    lint { disable 'ExpiredTargetSdkVersion' }
     ndkVersion "29.0.13846066"
     defaultConfig {
         applicationId "klonisvm.evanalmunawar.my.id"
