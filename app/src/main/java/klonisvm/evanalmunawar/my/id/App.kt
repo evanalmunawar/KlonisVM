@@ -1,0 +1,30 @@
+package klonisvm.evanalmunawar.my.id
+
+import android.app.Application
+import android.content.Context
+import android.util.Log
+import top.niunaijun.blackbox.BlackBoxCore
+import top.niunaijun.blackbox.app.configuration.ClientConfiguration
+
+class App : Application() {
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        safe { BlackBoxCore.get().closeCodeInit() }
+        safe { BlackBoxCore.get().onBeforeMainApplicationAttach(this, base) }
+        safe {
+            BlackBoxCore.get().doAttachBaseContext(base, object : ClientConfiguration() {
+                override fun getHostPackageName(): String = base.packageName
+            })
+        }
+        safe { BlackBoxCore.get().onAfterMainApplicationAttach(this, base) }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        safe { BlackBoxCore.get().doCreate() }
+    }
+
+    private fun safe(block: () -> Unit) {
+        try { block() } catch (e: Exception) { Log.e("KlonisVM", "init", e) }
+    }
+}

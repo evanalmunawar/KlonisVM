@@ -1,0 +1,38 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.jetbrains.kotlin.android)
+}
+def ks = System.getenv("ANDROID_KEYSTORE_PATH")
+def signed = ks && System.getenv("ANDROID_KEYSTORE_PASSWORD")
+android {
+    namespace 'klonisvm.evanalmunawar.my.id'
+    compileSdk 35
+    ndkVersion "29.0.13846066"
+    defaultConfig {
+        applicationId "klonisvm.evanalmunawar.my.id"
+        minSdk 24
+        targetSdk 28
+        versionCode((System.getenv("APP_BUILD") ?: "1") as int)
+        versionName "1.0.0"
+    }
+    splits { abi { enable true; reset(); include "arm64-v8a", "armeabi-v7a"; universalApk false } }
+    signingConfigs {
+        release {
+            if (signed) {
+                storeFile file(ks)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signed ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_21; targetCompatibility JavaVersion.VERSION_21 }
+    kotlinOptions { jvmTarget = '21' }
+}
+dependencies { implementation project(':Bcore') }
