@@ -33,7 +33,8 @@ class MainActivity : Activity() {
         })
         list.setOnItemClickListener { _, _, i, _ ->
             val c = clones[i]
-            work({ core.launchApk(c.pkg, c.user) }) { if (!it) toast("Gagal membuka ${c.name}") }
+            status.text = "Membuka ${c.name}..."
+            work({ ensureGms(c.user); core.launchApk(c.pkg, c.user) }) { status.text = ""; if (!it) toast("Gagal membuka ${c.name}") }
         }
         list.setOnItemLongClickListener { _, _, i, _ -> confirmDelete(clones[i]); true }
         if (state == null) Updater.check(this)
@@ -79,8 +80,15 @@ class MainActivity : Activity() {
             if (core.users.none { it.id == user }) core.createUser(user)
             step("3/4 Menyalin $pkg, tunggu...")
             val r = core.installPackageAsUser(pkg, user)
-            if (r.success) "Berhasil digandakan" else "Gagal: ${r.msg}"
+            if (r.success) { step("4/4 Menyiapkan layanan Google..."); ensureGms(user); "Berhasil digandakan" } else "Gagal: ${r.msg}"
         }) { add.isEnabled = true; status.text = "4/4 $it"; refresh() }
+    }
+
+    // pasang layanan Google Play ke slot, hanya kalau HP-nya sendiri punya
+    private fun ensureGms(user: Int) {
+        if (!core.isSupportGms || core.isInstallGms(user)) return
+        val r = core.installGms(user)
+        if (!r.success) runOnUiThread { toast("Layanan Google gagal dipasang: ${r.msg}") }
     }
 
     private fun engineReady(): Boolean {
