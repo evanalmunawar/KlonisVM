@@ -6,6 +6,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import java.io.File
 import android.view.Gravity
 import klonisvm.evanalmunawar.my.id.Ui.appRow
 import klonisvm.evanalmunawar.my.id.Ui.dp
@@ -18,9 +21,10 @@ import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackbox.core.GmsCore
 import kotlin.concurrent.thread
 
-private data class Clone(val pkg: String, val user: Int, val name: String)
+private data class Clone(val pkg: String, val user: Int, val name: String, val label: String, val icon: Drawable?)
 
 class MainActivity : Activity() {
+    private val PICK_APK = 1
     private val core get() = BlackBoxCore.get()
     private lateinit var list: GridView
     private lateinit var add: Button
@@ -81,12 +85,20 @@ class MainActivity : Activity() {
         core.users.flatMap { u ->
             core.getInstalledApplications(0, u.id)
                 .filterNot { GmsCore.isGoogleAppOrService(it.packageName) }.map {
-                Clone(it.packageName, u.id, "${label(it.packageName)} ${u.id + 1}")
-            }
+                    val info = it.sourceDir?.let { path -> archive(path)?.applicationInfo }
+                    val title = info?.loadLabel(packageManager)?.toString() ?: label(it.packageName)
+                    Clone(it.packageName, u.id, "$title ${u.id + 1}", title,
+                        info?.loadIcon(packageManager) ?: icon(it.packageName))
+                }
         }.sortedBy { it.name }
     }) {
         clones = it
-        list.adapter = Ui.adapter(it) { c -> tile(icon(c.pkg), label(c.pkg), c.user) }
+        list.adapter = Ui.adapter(it) { c -> tile(c.icon, c.label, c.user) }
+    }
+
+    private fun archive(path: String) = packageManager.getPackageArchiveInfo(path, 0)?.apply {
+        applicationInfo?.sourceDir = path
+        applicationInfo?.publicSourceDir = path
     }
 
     private fun label(pkg: String): String = try {
@@ -103,7 +115,45 @@ class MainActivity : Activity() {
             .map { it to label(it) }.sortedBy { it.second.lowercase() }
         AlertDialog.Builder(this).setTitle("Pilih aplikasi")
             .setAdapter(Ui.adapter(apps) { appRow(icon(it.first), it.second) }) { _, i -> duplicate(apps[i].first) }
+            .setNeutralButton("Pasang dari file APK") { _, _ -> pickFile() }
             .show()
+    }
+
+    private fun pickFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/vnd.android.package-archive")
+        startActivityForResult(intent, PICK_APK)
+    }
+
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        super.onActivityResult(request, result, data)
+        val uri = data?.data ?: return
+        if (request != PICK_APK || result != RESULT_OK) return
+        add.isEnabled = false
+        status.text = "Membaca file APK..."
+        work({ installFile(uri) }) { add.isEnabled = true; status.text = it; refresh() }
+    }
+
+    private fun installFile(uri: Uri): String {
+        val apk = File(cacheDir, "pasang.apk")
+        try {
+            contentResolver.openInputStream(uri)!!.use { input -> apk.outputStream().use { input.copyTo(it) } }
+            val pkg = archive(apk.path)?.packageName
+                ?: return "File ini bukan APK yang bisa dibaca (.apks dan .xapk belum didukung)"
+            if (pkg == packageName) return "KlonisVM tidak bisa memasang dirinya sendiri"
+            if (!engineReady()) return report("Service engine tidak jalan")
+            val user = (0 until 20).firstOrNull { !core.isInstalled(pkg, it) }
+                ?: return report("Slot kosong tidak ditemukan")
+            if (core.users.none { it.id == user }) core.createUser(user)
+            step("Memasang ke slot ${user + 1}...")
+            val r = core.installPackageAsUser(apk, user)
+            if (!r.success) return "Gagal memasang: ${r.msg}"
+            ensureGms(user)
+            return "Terpasang di slot ${user + 1}"
+        } finally {
+            apk.delete()
+        }
     }
 
     private fun duplicate(pkg: String) {
