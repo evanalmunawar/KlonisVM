@@ -5,6 +5,13 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Typeface
+import android.view.Gravity
+import klonisvm.evanalmunawar.my.id.Ui.appRow
+import klonisvm.evanalmunawar.my.id.Ui.dp
+import klonisvm.evanalmunawar.my.id.Ui.shape
+import klonisvm.evanalmunawar.my.id.Ui.text
+import klonisvm.evanalmunawar.my.id.Ui.tile
 import android.os.Bundle
 import android.widget.*
 import top.niunaijun.blackbox.BlackBoxCore
@@ -15,24 +22,49 @@ private data class Clone(val pkg: String, val user: Int, val name: String)
 
 class MainActivity : Activity() {
     private val core get() = BlackBoxCore.get()
-    private lateinit var list: ListView
+    private lateinit var list: GridView
     private lateinit var add: Button
     private lateinit var status: TextView
     private var clones = listOf<Clone>()
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        add = Button(this).apply { text = "+ Gandakan aplikasi"; setOnClickListener { pickApp() } }
+        add = Button(this).apply {
+            text = "Gandakan aplikasi"
+            isAllCaps = false
+            textSize = 16f
+            setTextColor(Ui.TEXT)
+            background = shape(Ui.VIOLET, 28)
+            stateListAnimator = null
+            setOnClickListener { pickApp() }
+        }
         // tekan lama tombol = salin log error
         add.setOnLongClickListener { work({ report("Log KlonisVM") }) { status.text = it }; true }
-        list = ListView(this)
-        status = TextView(this).apply { setPadding(32, 16, 32, 16); setTextIsSelectable(true) }
+        list = GridView(this).apply {
+            numColumns = 3
+            clipToPadding = false
+            setPadding(dp(12), 0, dp(12), dp(12))
+        }
+        status = text("", 13f, Ui.MUTED).apply { setPadding(dp(20), 0, dp(20), dp(8)); setTextIsSelectable(true) }
+        val empty = text("Belum ada klon.\nTekan Gandakan aplikasi untuk mulai.", 15f, Ui.MUTED)
+            .apply { gravity = Gravity.CENTER }
+        window.statusBarColor = Ui.BG
+        window.navigationBarColor = Ui.BG
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
-            addView(add)
+            setBackgroundColor(Ui.BG)
+            addView(text("KlonisVM", 28f).apply {
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setPadding(dp(20), dp(20), dp(20), dp(12))
+            })
             addView(status)
-            addView(list)
+            addView(FrameLayout(context).apply {
+                addView(list)
+                addView(empty)
+                list.emptyView = empty
+            }, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(add, LinearLayout.LayoutParams(-1, dp(56)).apply { setMargins(dp(20), dp(8), dp(20), dp(16)) })
         })
         list.setOnItemClickListener { _, _, i, _ ->
             val c = clones[i]
@@ -54,12 +86,14 @@ class MainActivity : Activity() {
         }.sortedBy { it.name }
     }) {
         clones = it
-        list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, it.map { c -> c.name })
+        list.adapter = Ui.adapter(it) { c -> tile(icon(c.pkg), label(c.pkg), c.user) }
     }
 
     private fun label(pkg: String): String = try {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
     } catch (e: Exception) { pkg }
+
+    private fun icon(pkg: String) = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull()
 
     private fun pickApp() {
         val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -68,7 +102,7 @@ class MainActivity : Activity() {
             .filter { it != packageName && !GmsCore.isGoogleAppOrService(it) }.distinct()
             .map { it to label(it) }.sortedBy { it.second.lowercase() }
         AlertDialog.Builder(this).setTitle("Pilih aplikasi")
-            .setItems(apps.map { it.second }.toTypedArray()) { _, i -> duplicate(apps[i].first) }
+            .setAdapter(Ui.adapter(apps) { appRow(icon(it.first), it.second) }) { _, i -> duplicate(apps[i].first) }
             .show()
     }
 
