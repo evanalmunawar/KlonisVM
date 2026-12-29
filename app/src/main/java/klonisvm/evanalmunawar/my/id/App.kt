@@ -14,6 +14,8 @@ class App : Application() {
         safe {
             BlackBoxCore.get().doAttachBaseContext(base, object : ClientConfiguration() {
                 override fun getHostPackageName(): String = base.packageName
+                // kosong = engine tidak mengunggah logcat ke server luar
+                override fun getLogSenderChatId(): String = ""
             })
         }
         safe { BlackBoxCore.get().onAfterMainApplicationAttach(this, base) }

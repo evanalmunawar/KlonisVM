@@ -34,6 +34,7 @@ class MainActivity : Activity() {
             work({ core.launchApk(c.pkg, c.user) }) { if (!it) toast("Gagal membuka ${c.name}") }
         }
         list.setOnItemLongClickListener { _, _, i, _ -> confirmDelete(clones[i]); true }
+        if (state == null) Updater.check(this)
     }
 
     override fun onResume() { super.onResume(); refresh() }
