@@ -2,6 +2,8 @@ package klonisvm.evanalmunawar.my.id
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import android.widget.*
@@ -70,13 +72,40 @@ class MainActivity : Activity() {
         step("1/4 Mencari slot kosong...")
         work({
             // slot kosong pertama untuk aplikasi ini
-            val user = generateSequence(0) { it + 1 }.first { !core.isInstalled(pkg, it) }
+            if (!engineReady()) return@work report("Service engine tidak jalan")
+            val user = (0 until 20).firstOrNull { !core.isInstalled(pkg, it) }
+                ?: return@work report("Slot kosong tidak ditemukan")
             step("2/4 Menyiapkan slot ${user + 1}...")
             if (core.users.none { it.id == user }) core.createUser(user)
             step("3/4 Menyalin $pkg, tunggu...")
             val r = core.installPackageAsUser(pkg, user)
             if (r.success) "Berhasil digandakan" else "Gagal: ${r.msg}"
         }) { add.isEnabled = true; status.text = "4/4 $it"; refresh() }
+    }
+
+    private fun engineReady(): Boolean {
+        val pm = BlackBoxCore.getBPackageManager()
+        repeat(5) {
+            pm.forceReinitialize()
+            if (pm.isServiceHealthy) return true
+            Thread.sleep(1000)
+        }
+        return false
+    }
+
+    // log milik app ini saja, disalin ke clipboard, tidak dikirim ke mana pun
+    private fun report(reason: String): String {
+        val log = runCatching {
+            Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "600"))
+                .inputStream.bufferedReader().readLines()
+                .filter { Regex(" [EF] |Exception|Caused by|SystemCallProvider|BlackBox").containsMatchIn(it) }
+                .takeLast(80).joinToString("\n")
+        }.getOrDefault("log tidak terbaca")
+        runOnUiThread {
+            getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText("log", "$reason\n$log"))
+        }
+        return "$reason. Log error sudah disalin, tempel ke chat."
     }
 
     private fun confirmDelete(c: Clone) {
