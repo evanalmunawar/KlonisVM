@@ -17,15 +17,18 @@ import kotlin.concurrent.thread
 
 object Updater {
     fun check(activity: Activity) {
-        if (BuildConfig.REPO.isEmpty()) return
+        if (BuildConfig.REPO.isEmpty()) return toast(activity, "Updater mati: nama repo kosong di APK ini")
         val app = activity.applicationContext
         thread {
             runCatching {
                 val api = "https://api.github.com/repos/${BuildConfig.REPO}/releases/tags/develop"
                 val json = JSONObject(open(api).inputStream.bufferedReader().use { it.readText() })
                 val build = Regex("build=(\\d+)").find(json.optString("body"))
-                    ?.groupValues?.get(1)?.toInt() ?: return@thread
-                if (build <= BuildConfig.VERSION_CODE) return@thread
+                    ?.groupValues?.get(1)?.toInt()
+                activity.runOnUiThread {
+                    toast(app, "Terpasang build ${BuildConfig.VERSION_CODE}, di release build ${build ?: "tidak tertulis"}")
+                }
+                if (build == null || build <= BuildConfig.VERSION_CODE) return@thread
 
                 if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
                     activity.runOnUiThread {
