@@ -16,6 +16,8 @@ jobs:
       ENGINE_REF: 89b59836c66f173756a4ae258cf379a957649820
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 40
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -43,6 +45,16 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           APP_BUILD: ${{ github.run_number }}
         run: bash ./gradlew :app:assembleRelease --no-daemon
+      - name: Info update untuk aplikasi
+        env:
+          BUILD: ${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          log = subprocess.check_output(["git", "log", "--no-merges", "-8", "--format=%s"], text=True)
+          with open("update.json", "w") as out:
+              json.dump({"build": int(os.environ["BUILD"]), "changes": [{"title": t} for t in log.splitlines()]}, out)
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: klonisvm
@@ -57,5 +69,7 @@ jobs:
             gh release upload develop $APKS/*.apk --clobber
           else
             gh release create develop $APKS/*.apk --prerelease --target "$GITHUB_SHA" \
-              --title "Develop build" --notes "Build otomatis dari branch main."
+              --title "Develop build"
           fi
+          # terakhir, supaya app melihat versi baru setelah APK-nya ada
+          gh release upload develop update.json --clobber
