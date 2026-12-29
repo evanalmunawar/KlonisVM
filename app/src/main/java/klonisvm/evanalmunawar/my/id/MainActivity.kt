@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.*
 import top.niunaijun.blackbox.BlackBoxCore
+import top.niunaijun.blackbox.core.GmsCore
 import kotlin.concurrent.thread
 
 private data class Clone(val pkg: String, val user: Int, val name: String)
@@ -22,6 +23,8 @@ class MainActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         add = Button(this).apply { text = "+ Gandakan aplikasi"; setOnClickListener { pickApp() } }
+        // tekan lama tombol = salin log error
+        add.setOnLongClickListener { work({ report("Log KlonisVM") }) { status.text = it }; true }
         list = ListView(this)
         status = TextView(this).apply { setPadding(32, 16, 32, 16); setTextIsSelectable(true) }
         setContentView(LinearLayout(this).apply {
@@ -44,7 +47,8 @@ class MainActivity : Activity() {
 
     private fun refresh() = work({
         core.users.flatMap { u ->
-            core.getInstalledApplications(0, u.id).map {
+            core.getInstalledApplications(0, u.id)
+                .filterNot { GmsCore.isGoogleAppOrService(it.packageName) }.map {
                 Clone(it.packageName, u.id, "${label(it.packageName)} ${u.id + 1}")
             }
         }.sortedBy { it.name }
@@ -61,7 +65,7 @@ class MainActivity : Activity() {
         val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = packageManager.queryIntentActivities(main, 0)
             .map { it.activityInfo.packageName }
-            .filter { it != packageName }.distinct()
+            .filter { it != packageName && !GmsCore.isGoogleAppOrService(it) }.distinct()
             .map { it to label(it) }.sortedBy { it.second.lowercase() }
         AlertDialog.Builder(this).setTitle("Pilih aplikasi")
             .setItems(apps.map { it.second }.toTypedArray()) { _, i -> duplicate(apps[i].first) }
@@ -104,10 +108,10 @@ class MainActivity : Activity() {
     // log milik app ini saja, disalin ke clipboard, tidak dikirim ke mana pun
     private fun report(reason: String): String {
         val log = runCatching {
-            Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "600"))
+            Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "3000"))
                 .inputStream.bufferedReader().readLines()
                 .filter { Regex(" [EF] |Exception|Caused by|SystemCallProvider|BlackBox").containsMatchIn(it) }
-                .takeLast(80).joinToString("\n")
+                .takeLast(150).joinToString("\n")
         }.getOrDefault("log tidak terbaca")
         runOnUiThread {
             getSystemService(ClipboardManager::class.java)
