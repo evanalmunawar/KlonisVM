@@ -19,6 +19,7 @@ class App : Application() {
             })
         }
         safe { BlackBoxCore.get().onAfterMainApplicationAttach(this, base) }
+        safe { BlackBoxCore.get().addAppLifecycleCallback(Privacy) }
     }
 
     override fun onCreate() {
