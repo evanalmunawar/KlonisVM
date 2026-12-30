@@ -34,6 +34,10 @@ jobs:
           F=engine/Bcore/src/main/java/top/niunaijun/blackbox/utils/compat/TaskDescriptionCompat.java
           sed -i 's/"\[B%d\]%s", userId, label/"%s", label/' "$F"
           grep -q '"%s", label' "$F"
+          # broadcast ke "semua user" (-1) ditolak Android dan membuat layanan Google di klon crash
+          P=engine/Bcore/src/main/java/top/niunaijun/blackbox/fake/service/IActivityManagerProxy.java
+          sed -i '/class BroadcastIntent extends MethodHook/,/int getIntentIndex/ s|return method.invoke(who, args);|int u = args.length - 1; if (args[u] instanceof Integer \&\& (Integer) args[u] < 0) args[u] = android.os.Process.myUid() / 100000;\n            &|' "$P"
+          grep -q 'myUid() / 100000' "$P"
       - name: Install NDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.13846066"
       # hasil kompilasi C++ dipakai lagi di build berikutnya
