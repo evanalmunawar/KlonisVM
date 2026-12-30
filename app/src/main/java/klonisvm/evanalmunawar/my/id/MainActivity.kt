@@ -168,6 +168,7 @@ class MainActivity : Activity() {
             if (core.users.none { it.id == user }) core.createUser(user)
             step("3/4 Menyalin $pkg, tunggu...")
             val r = core.installPackageAsUser(pkg, user)
+            if (packageManager.getApplicationInfo(pkg, 0).splitSourceDirs != null && r.success) toastUi("APK app ini terpecah, mungkin tidak bisa dibuka")
             if (r.success) { step("4/4 Menyiapkan layanan Google..."); ensureGms(user); "Berhasil digandakan" } else "Gagal: ${r.msg}"
         }) { add.isEnabled = true; status.text = "4/4 $it"; refresh() }
     }
@@ -220,6 +221,8 @@ class MainActivity : Activity() {
             }
         }
     }
+
+    private fun toastUi(s: String) = runOnUiThread { toast(s) }
 
     private fun step(s: String) = runOnUiThread { status.text = s }
 

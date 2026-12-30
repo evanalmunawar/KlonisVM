@@ -54,7 +54,7 @@ object Ui {
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, dp(8), 0, 0)
         })
-        addView(text("Slot ${slot + 1}", 11f, MUTED))
+        addView(text("Slot ${slot + 1}", 11f, MUTED).apply { gravity = Gravity.CENTER })
     }
 
     fun Context.appRow(icon: Drawable?, name: String) = LinearLayout(this).apply {

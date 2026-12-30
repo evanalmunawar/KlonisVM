@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
@@ -20,19 +23,15 @@ object Updater {
     fun check(activity: Activity) {
         if (BuildConfig.REPO.isEmpty()) return toast(activity, "Updater mati: nama repo kosong di APK ini")
         val app = activity.applicationContext
+        Notif.setup(app)
+        UpdateJob.schedule(app)
         thread {
             runCatching {
-                val base = "https://github.com/${BuildConfig.REPO}/releases/download/develop"
-                val json = JSONObject(open("$base/update.json").inputStream.bufferedReader().use { it.readText() })
-                val build = json.getInt("build")
-                if (build <= BuildConfig.VERSION_CODE) {
-                    activity.runOnUiThread { toast(app, "Sudah versi terbaru (build ${BuildConfig.VERSION_CODE})") }
-                    return@thread
-                }
-                val list = json.getJSONArray("changes")
-                val changes = (0 until minOf(list.length(), 8))
-                    .joinToString("\n") { "- " + list.getJSONObject(it).getString("title") }
+                val update = latest()
                 activity.runOnUiThread {
+                    if (update == null) return@runOnUiThread toast(app, "Sudah versi terbaru (build ${BuildConfig.VERSION_CODE})")
+                    val (build, changes) = update
+                    Notif.show(app, 1, "Update tersedia (build $build)", changes)
                     if (activity.isDestroyed) return@runOnUiThread
                     AlertDialog.Builder(activity)
                         .setTitle("Update tersedia (build $build)")
@@ -47,6 +46,18 @@ object Updater {
         }
     }
 
+    private val base get() = "https://github.com/${BuildConfig.REPO}/releases/download/develop"
+
+    /** null kalau sudah versi terbaru. Jangan dipanggil di main thread. */
+    fun latest(): Pair<Int, String>? {
+        val json = JSONObject(open("$base/update.json").inputStream.bufferedReader().use { it.readText() })
+        val build = json.getInt("build")
+        if (build <= BuildConfig.VERSION_CODE) return null
+        val list = json.getJSONArray("changes")
+        return build to (0 until minOf(list.length(), 8))
+            .joinToString("\n") { "- " + list.getJSONObject(it).getString("title") }
+    }
+
     private fun download(activity: Activity, url: String) {
         val app = activity.applicationContext
         if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
@@ -55,10 +66,36 @@ object Updater {
                 Uri.parse("package:${app.packageName}")))
             return
         }
-        toast(app, "Mengunduh update...")
+        val bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true }
+        val info = TextView(activity).apply { text = "Menghubungkan..." }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("Mengunduh update")
+            .setView(LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                val p = (24 * resources.displayMetrics.density).toInt()
+                setPadding(p, p / 2, p, p)
+                addView(bar, -1, -2)
+                addView(info)
+            })
+            .setCancelable(false)
+            .show()
         thread {
-            runCatching { install(app, url) }
-                .onFailure { e -> activity.runOnUiThread { toast(app, "Update gagal: $e") } }
+            val result = runCatching {
+                install(app, url) { done, total ->
+                    activity.runOnUiThread {
+                        val mb = "%.1f MB".format(done / 1048576f)
+                        if (total > 0) {
+                            bar.isIndeterminate = false
+                            bar.progress = (done * 100 / total).toInt()
+                            info.text = "${bar.progress}%  $mb dari ${"%.1f MB".format(total / 1048576f)}"
+                        } else info.text = mb
+                    }
+                }
+            }
+            activity.runOnUiThread {
+                if (!activity.isDestroyed) dialog.dismiss()
+                result.onFailure { toast(app, "Update gagal: $it") }
+            }
         }
     }
 
@@ -67,7 +104,7 @@ object Updater {
         readTimeout = 30000
     }
 
-    private fun install(context: Context, url: String) {
+    private fun install(context: Context, url: String, progress: (Long, Long) -> Unit) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(context.packageName)
@@ -78,7 +115,23 @@ object Updater {
         val id = installer.createSession(params)
         installer.openSession(id).use { session ->
             session.openWrite("update.apk", 0, -1).use { out ->
-                open(url).inputStream.use { it.copyTo(out) }
+                val connection = open(url)
+                val total = connection.contentLength.toLong()
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(65536)
+                    var done = 0L
+                    var shown = 0L
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        done += n
+                        if (done - shown >= 262144 || done == total) {
+                            shown = done
+                            progress(done, total)
+                        }
+                    }
+                }
                 session.fsync(out)
             }
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
