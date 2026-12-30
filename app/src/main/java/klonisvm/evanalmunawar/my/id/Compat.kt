@@ -2,6 +2,7 @@ package klonisvm.evanalmunawar.my.id
 
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
@@ -17,10 +18,31 @@ object Compat {
     fun fix(clonePackage: String, hostPackage: String) {
         if (done) return
         done = true
+        runCatching { skipServiceGroup() }
+            .onFailure { Log.e("KlonisVM", "Tambalan updateServiceGroup gagal", it) }
         if (Build.VERSION.SDK_INT >= 29) {
             wrap("role", "android.app.role.IRoleManager", clonePackage, hostPackage)
         }
         wrap("appwidget", "com.android.internal.appwidget.IAppWidgetService", clonePackage, hostPackage)
+    }
+
+    /**
+     * Engine membungkus koneksi service, jadi sistem tidak mengenali koneksi yang dikirim
+     * updateServiceGroup (dipakai Gecko). Isinya hanya petunjuk prioritas, aman dilewati.
+     */
+    private fun skipServiceGroup() {
+        val manager = Class.forName("android.app.ActivityManager")
+        // panggil dulu supaya singleton terisi
+        manager.getDeclaredMethod("getService").apply { isAccessible = true }.invoke(null)
+        val singleton = manager.getDeclaredField("IActivityManagerSingleton")
+            .apply { isAccessible = true }.get(null)!!
+        val field = Class.forName("android.util.Singleton")
+            .getDeclaredField("mInstance").apply { isAccessible = true }
+        val real = field.get(singleton)!!
+        val iface = Class.forName("android.app.IActivityManager")
+        field.set(singleton, Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { _, method, args ->
+            if (method.name == "updateServiceGroup") null else call(method, real, args)
+        })
     }
 
     @Suppress("UNCHECKED_CAST")
