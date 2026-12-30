@@ -30,6 +30,10 @@ jobs:
           git -C engine checkout FETCH_HEAD
           rm -rf engine/app
           cp -r app engine/app
+          # hilangkan awalan [B0] di nama pada layar recents
+          F=engine/Bcore/src/main/java/top/niunaijun/blackbox/utils/compat/TaskDescriptionCompat.java
+          sed -i 's/"\[B%d\]%s", userId, label/"%s", label/' "$F"
+          grep -q '"%s", label' "$F"
       - name: Install NDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.13846066"
       - name: Siapkan keystore
