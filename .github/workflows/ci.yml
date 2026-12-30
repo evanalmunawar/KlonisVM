@@ -36,6 +36,11 @@ jobs:
           grep -q '"%s", label' "$F"
       - name: Install NDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.13846066"
+      # hasil kompilasi C++ dipakai lagi di build berikutnya
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: klonisvm-${{ env.ENGINE_REF }}
+          max-size: 500M
       - name: Siapkan keystore
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -48,7 +53,8 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           APP_BUILD: ${{ github.run_number }}
-        run: bash ./gradlew :app:assembleRelease --no-daemon
+          NDK_CCACHE: ccache
+        run: bash ./gradlew :app:assembleRelease --no-daemon --build-cache --parallel
       - name: Info update untuk aplikasi
         env:
           BUILD: ${{ github.run_number }}
