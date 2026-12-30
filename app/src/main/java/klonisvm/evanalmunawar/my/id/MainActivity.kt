@@ -198,9 +198,14 @@ class MainActivity : Activity() {
                 .filter { Regex(" [EF] |Exception|Caused by|SystemCallProvider|BlackBox").containsMatchIn(it) }
                 .takeLast(150).joinToString("\n")
         }.getOrDefault("log tidak terbaca")
+        // buffer khusus crash, supaya penyebab utama tidak tertimbun log lain
+        val crash = runCatching {
+            Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-b", "crash", "-t", "200"))
+                .inputStream.bufferedReader().readText()
+        }.getOrDefault("")
         runOnUiThread {
             getSystemService(ClipboardManager::class.java)
-                .setPrimaryClip(ClipData.newPlainText("log", "$reason\n$log"))
+                .setPrimaryClip(ClipData.newPlainText("log", "$reason\n== CRASH ==\n$crash\n== LAIN ==\n$log"))
         }
         return "$reason. Log error sudah disalin, tempel ke chat."
     }
