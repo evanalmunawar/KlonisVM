@@ -16,6 +16,8 @@ class App : Application() {
                 override fun getHostPackageName(): String = base.packageName
                 // kosong = engine tidak mengunggah logcat ke server luar
                 override fun getLogSenderChatId(): String = ""
+                // tanpa notifikasi "BlackBox Core"; klon bisa lebih cepat dimatikan sistem
+                override fun isEnableDaemonService(): Boolean = false
             })
         }
         safe { BlackBoxCore.get().onAfterMainApplicationAttach(this, base) }
