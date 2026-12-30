@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -77,6 +79,11 @@ class MainActivity : Activity() {
         }
         list.setOnItemLongClickListener { _, _, i, _ -> cloneMenu(clones[i]); true }
         if (state == null) Updater.check(this)
+        // tanpa izin ini klon tidak bisa menyimpan ke atau membaca dari folder Download
+        val storage = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(storage) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(storage, android.Manifest.permission.READ_EXTERNAL_STORAGE), 2)
+        }
     }
 
     override fun onResume() { super.onResume(); refresh() }
