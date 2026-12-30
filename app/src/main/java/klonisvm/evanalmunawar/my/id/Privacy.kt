@@ -15,6 +15,10 @@ object Privacy : AppLifecycleCallback() {
     override fun beforeApplicationOnCreate(
         packageName: String, processName: String, application: Application, userId: Int
     ) {
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            runCatching { Compat.fixRoleService(packageName, BuildConfig.APPLICATION_ID) }
+                .onFailure { Log.e("KlonisVM", "Tambalan role gagal: $packageName", it) }
+        }
         runCatching { replaceAndroidId(application) }
             .onFailure { Log.e("KlonisVM", "Android ID gagal diganti: $packageName", it) }
     }
