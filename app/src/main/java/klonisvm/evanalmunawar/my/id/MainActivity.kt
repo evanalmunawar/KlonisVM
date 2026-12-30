@@ -75,7 +75,7 @@ class MainActivity : Activity() {
             status.text = "Membuka ${c.name}..."
             work({ ensureGms(c.user); core.launchApk(c.pkg, c.user) }) { status.text = ""; if (!it) toast("Gagal membuka ${c.name}") }
         }
-        list.setOnItemLongClickListener { _, _, i, _ -> confirmDelete(clones[i]); true }
+        list.setOnItemLongClickListener { _, _, i, _ -> cloneMenu(clones[i]); true }
         if (state == null) Updater.check(this)
     }
 
@@ -169,15 +169,36 @@ class MainActivity : Activity() {
             step("3/4 Menyalin $pkg, tunggu...")
             val r = core.installPackageAsUser(pkg, user)
             if (packageManager.getApplicationInfo(pkg, 0).splitSourceDirs != null && r.success) toastUi("APK app ini terpecah, mungkin tidak bisa dibuka")
-            if (r.success) { step("4/4 Menyiapkan layanan Google..."); ensureGms(user); "Berhasil digandakan" } else "Gagal: ${r.msg}"
+            if (r.success) { step("4/4 Menyelesaikan..."); ensureGms(user); "Berhasil digandakan" } else "Gagal: ${r.msg}"
         }) { add.isEnabled = true; status.text = "4/4 $it"; refresh() }
     }
 
-    // pasang layanan Google Play ke slot, hanya kalau HP-nya sendiri punya
+    private val prefs get() = getSharedPreferences("klonis", MODE_PRIVATE)
+    private fun gmsOn(user: Int) = prefs.getBoolean("gms$user", false)
+
+    // samakan isi slot dengan pilihan pengguna, bawaannya tanpa layanan Google
     private fun ensureGms(user: Int) {
-        if (!core.isSupportGms || core.isInstallGms(user)) return
-        val r = core.installGms(user)
-        if (!r.success) runOnUiThread { toast("Layanan Google gagal dipasang: ${r.msg}") }
+        if (!core.isSupportGms) return
+        val installed = core.isInstallGms(user)
+        if (gmsOn(user) && !installed) {
+            val r = core.installGms(user)
+            if (!r.success) toastUi("Layanan Google gagal dipasang: ${r.msg}")
+        } else if (!gmsOn(user) && installed) {
+            core.uninstallGms(user)
+        }
+    }
+
+    private fun cloneMenu(c: Clone) {
+        val google = if (gmsOn(c.user)) "Matikan layanan Google" else "Aktifkan layanan Google"
+        AlertDialog.Builder(this)
+            .setTitle(c.name)
+            .setItems(arrayOf("$google (slot ${c.user + 1})", "Hapus klon")) { _, i ->
+                if (i == 1) return@setItems confirmDelete(c)
+                prefs.edit().putBoolean("gms${c.user}", !gmsOn(c.user)).apply()
+                status.text = "Mengatur layanan Google..."
+                work({ core.stopPackage(c.pkg, c.user); ensureGms(c.user) }) { status.text = "" }
+            }
+            .show()
     }
 
     private fun engineReady(): Boolean {
