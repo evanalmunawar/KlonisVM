@@ -38,6 +38,10 @@ jobs:
           P=engine/Bcore/src/main/java/top/niunaijun/blackbox/fake/service/IActivityManagerProxy.java
           sed -i '/class BroadcastIntent extends MethodHook/,/int getIntentIndex/ s|return method.invoke(who, args);|int u = args.length - 1; if (args[u] instanceof Integer \&\& (Integer) args[u] < 0) args[u] = android.os.Process.myUid() / 100000;\n            &|' "$P"
           grep -q 'myUid() / 100000' "$P"
+          # folder Download klon memakai Download asli HP, supaya hasil unduhan terlihat dan bisa diunggah
+          I=engine/Bcore/src/main/java/top/niunaijun/blackbox/core/IOCore.java
+          sed -i 's|blackRule.add("/sdcard/Pictures");|& blackRule.add("/sdcard/Download"); blackRule.add("/storage/emulated/" + systemUserId + "/Download");|' "$I"
+          grep -q '/sdcard/Download' "$I"
       - name: Install NDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.13846066"
       # hasil kompilasi C++ dipakai lagi di build berikutnya
