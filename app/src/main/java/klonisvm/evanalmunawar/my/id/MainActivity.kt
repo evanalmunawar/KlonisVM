@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.provider.Settings
+import android.os.Environment
 import android.content.pm.PackageManager
 import android.os.Build
 import android.graphics.Typeface
@@ -79,11 +81,7 @@ class MainActivity : Activity() {
         }
         list.setOnItemLongClickListener { _, _, i, _ -> cloneMenu(clones[i]); true }
         if (state == null) Updater.check(this)
-        // tanpa izin ini klon tidak bisa menyimpan ke atau membaca dari folder Download
-        val storage = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
-        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(storage) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(storage, android.Manifest.permission.READ_EXTERNAL_STORAGE), 2)
-        }
+        askStorage()
     }
 
     override fun onResume() { super.onResume(); refresh() }
@@ -193,6 +191,24 @@ class MainActivity : Activity() {
         } else if (!gmsOn(user) && installed) {
             core.uninstallGms(user)
         }
+    }
+
+    // tanpa izin ini klon tidak bisa mengunduh atau mengunggah berkas
+    private fun askStorage() {
+        val storage = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(storage) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(storage, android.Manifest.permission.READ_EXTERNAL_STORAGE), 2)
+        }
+        if (Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()) return
+        AlertDialog.Builder(this)
+            .setTitle("Izinkan akses semua file")
+            .setMessage("Dibutuhkan agar aplikasi di dalam klon bisa mengunduh dan mengunggah berkas.")
+            .setPositiveButton("Buka pengaturan") { _, _ ->
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:$packageName")))
+            }
+            .setNegativeButton("Nanti", null)
+            .show()
     }
 
     private fun cloneMenu(c: Clone) {
